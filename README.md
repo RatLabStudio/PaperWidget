@@ -1,4 +1,5 @@
-# PaperWidget
+# Paper Widget
+[Rat Lab Studio](https://ratlabstudio.com)
 <p align="center"><img src="photos/PaperWidget.png" alt="Photo of Paper Widget" width="400"></p>
 
 ## About the Project
