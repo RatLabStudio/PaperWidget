@@ -302,7 +302,7 @@ char* htmlPage = R"rawliteral(
         <br />
         <h2 style="font-weight: normal; margin-bottom: 0">ePaper Setup</h2>
         <br />
-        <p id="versionNumber">v1.3</p>
+        <p id="versionNumber">v1.4</p>
         <br />
         <br />
         <button onclick="openPage('networkPage')">Network</button>
