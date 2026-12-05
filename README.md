@@ -1,4 +1,5 @@
 # PaperWidget
+<p align="center"><img src="photos/PaperWidget.png" alt="Photo of Paper Widget" width="400"></p>
 
 ## About the Project
 Paper Widget is a small desktop display featuring an e-Paper screen, which is a paper-like screen that uses ink dots instead of LEDs, produces no harsh backlighting; offering a softer, more natural viewing experience that’s gentle on your eyes throughout the day.
@@ -9,6 +10,9 @@ Paper Widget connects to the internet to automatically fetch your local date, ti
 ## The Style
 The design is inspired by classic all-in-one desktops, featuring a warm beige exterior, fitting for the simple charm of the e-Paper display. The result is a compact and nostalgic accessory that looks right at home on any desk or workspace.
 A portable version is currently in development, and it will feature a much smaller body design to allow it to be brought with you on the go.
+<br><br>
+
+<p align="center"><img src="photos/PaperWidget2.png" alt="Photo of Paper Widget" width="400"></p>
 
 ## Where to Get One
 You can find the Paper Widget on our [Etsy Store](https://www.etsy.com/listing/4418659055/paper-widget-a-vintage-themed-desktop). This is where we handle all orders, payment, and shipping. It also keeps track of how many are in stock, and when you can have one by.
