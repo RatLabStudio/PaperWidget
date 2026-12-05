@@ -61,8 +61,12 @@ const unsigned long DONE_TIMEOUT_MS = 60UL * 1000;          // after settings ar
 const unsigned long DEBOUNCE_MS = 150;
 
 const int BAT_ADC_PIN = 4;
-const float VBAT_MIN = 3.3;  // 0% charge
-const float VBAT_MAX = 4.2;  // 100% charge
+
+// Typical resting voltage of a single LiPo cell at each charge level.
+// The relationship is not a straight line, so values between points are interpolated.
+const float VBAT_CURVE[] = { 3.27, 3.61, 3.69, 3.73, 3.77, 3.80, 3.84, 3.87, 3.95, 4.02, 4.11, 4.20 };
+const int PCT_CURVE[] = { 0, 5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100 };
+const int CURVE_POINTS = sizeof(PCT_CURVE) / sizeof(PCT_CURVE[0]);
 
 // Access Point credentials
 const char* ssid = "PaperWidget";       // Outgoing Network SSID
@@ -167,6 +171,17 @@ void readClock() {
   else dateString = String(month) + "/" + String(day) + "/" + String(year);
 }
 
+int voltageToPercentage(float volts) {
+  if (volts <= VBAT_CURVE[0]) return 0;
+  for (int i = 1; i < CURVE_POINTS; i++) {
+    if (volts <= VBAT_CURVE[i]) {
+      float fraction = (volts - VBAT_CURVE[i - 1]) / (VBAT_CURVE[i] - VBAT_CURVE[i - 1]);
+      return round(PCT_CURVE[i - 1] + fraction * (PCT_CURVE[i] - PCT_CURVE[i - 1]));
+    }
+  }
+  return 100;
+}
+
 int readBatteryPercentage() {
   analogSetAttenuation(ADC_11db);
 
@@ -178,8 +193,12 @@ int readBatteryPercentage() {
   // x2 because of the onboard 200k / 200k voltage divider
   float batteryVolts = (rawMilliVolts / (float)numSamples) * 2.0 / 1000.0;
 
-  float percentage = ((batteryVolts - VBAT_MIN) / (VBAT_MAX - VBAT_MIN)) * 100.0;
-  return round(constrain(percentage, 0.0f, 100.0f));
+  return voltageToPercentage(batteryVolts);
+}
+
+// Wi-Fi pulls the battery voltage down, so only measure while the radio is off
+void updateBattery() {
+  if (WiFi.getMode() == WIFI_MODE_NULL) batteryPercentage = readBatteryPercentage();
 }
 
 void readSensors() {
@@ -198,7 +217,7 @@ void readSensors() {
       shtc3.sleep(true);
     }
   }
-  batteryPercentage = readBatteryPercentage();
+  updateBattery();
 }
 
 // =====================================================================
@@ -316,58 +335,110 @@ void dateDesign() {
 
 void describeWeather(int code, String& desc, String& icon) {
   switch (code) {
-    case 0: desc = "Clear"; icon = "B"; break;
+    case 0:
+      desc = "Clear";
+      icon = "B";
+      break;
     case 1:
     case 2:
-    case 3: desc = "Cloudy"; icon = "H"; break;
+    case 3:
+      desc = "Cloudy";
+      icon = "H";
+      break;
     case 45:
-    case 48: desc = "Fog"; icon = "E"; break;
+    case 48:
+      desc = "Fog";
+      icon = "E";
+      break;
     case 51:
-    case 53: desc = "Drizzle"; icon = "Q"; break;
+    case 53:
+      desc = "Drizzle";
+      icon = "Q";
+      break;
     case 61:
     case 63:
-    case 65: desc = "Rain"; icon = "R"; break;
+    case 65:
+      desc = "Rain";
+      icon = "R";
+      break;
     case 71:
     case 73:
-    case 75: desc = "Snow"; icon = "W"; break;
-    case 95: desc = "Thunder"; icon = "P"; break;
+    case 75:
+      desc = "Snow";
+      icon = "W";
+      break;
+    case 95:
+      desc = "Thunder";
+      icon = "P";
+      break;
     default: desc = "Wx"; icon = "-";
   }
 }
 
 // Weather and humidity section of the main page
 void weatherDesign() {
-  String temp = "--", desc = "--", icon = "-", outHum = "--";
+  String temp, desc, icon, humidity;
 
-  if (offline) {
-    // No internet: show room temperature, and battery level in the "O:" slot
+  // Internet values are used only if the latest weather update worked
+  bool online = !offline && haveWeather && weatherFailures == 0;
+
+  if (online) {
+    temp = String(useFahrenheit ? int(wTempC * 9.0 / 5.0 + 32.0) : int(wTempC));
+    humidity = String(wHumidity);
+    describeWeather(wCode, desc, icon);
+  } else {
+    // No internet: use the onboard sensor, with a plain day / night icon
     temp = String(useFahrenheit ? (int)lround(roomTempC * 1.8 + 32) : (int)lround(roomTempC));
+    humidity = String(roomHumidity);
     desc = "Clear";
     icon = (h >= 6 && h <= 19) ? "B" : "C";
-    outHum = String(batteryPercentage);
-  } else if (haveWeather) {
-    temp = String(useFahrenheit ? int(wTempC * 9.0 / 5.0 + 32.0) : int(wTempC));
-    describeWeather(wCode, desc, icon);
-    outHum = String(wHumidity);
   }
 
   // Temperature
   canvas.setFont(&DejaVu_Sans_Condensed_Bold_14);
   canvas.setTextColor(color);
-  printAt(15, 55, temp + (useFahrenheit ? "*F, " : "*C, ") + desc);
+  printAt(15, 55, temp + (useFahrenheit ? "*F" : "*C") + "     " + humidity + "%");
 
   // Weather Icon
   canvas.setFont(&Meteocons_Regular_22);
   printAt(152, 60, icon);
 
   // Humidity Icon
-  for (int i = 0; i < 6; i++) canvas.fillCircle(100, 180 - i * 3, 6 - i, color);
+  for (int i = 0; i < 6; i++) canvas.fillCircle(71, 51 - i * 2, 4 - i, color);
 
   // Humidity
-  canvas.setFont(&DejaVu_Sans_Condensed_Bold_14);
+  /*canvas.setFont(&DejaVu_Sans_Condensed_Bold_14);
   canvas.setTextColor(color);
   printAt(30, 182, "O: " + outHum + "%");
-  printAt(118, 182, "I: " + String(roomHumidity) + "%");
+  printAt(118, 182, "I: " + String(roomHumidity) + "%");*/
+}
+
+void batteryDesign() {
+  int x = 150,
+      y = 12,
+      w = 30,
+      h = 14;
+  float percent = batteryPercentage / 100.0;
+  int bars = round(percent * (w / 2 - 2));  // 13 bars when full
+  canvas.fillRoundRect(x, y, w, h, 2, color);
+  canvas.fillRoundRect(x + 1, y + 1, w - 2, h - 2, 2, blankColor);
+  for (int i = 0; i < bars; i++) { canvas.fillRoundRect(x + 2 + i * 2, y + 2, 2, h - 4, 2, color); }
+  canvas.fillRoundRect(x + w - 1, y + 3, 3, 8, 2, color);
+  canvas.fillRect(x + w - 1, y + 4, 2, 6, blankColor);
+}
+
+void bottomWidget() {
+  int x = 15,
+      y = 162,
+      res = 1;
+  float fullness = 0.75;
+  canvas.fillRoundRect(x, y, 170, 20, 2, color);
+  canvas.fillRoundRect(x + 1, y + 1, 168, 18, 2, blankColor);
+  for (int i = 0; i < (170 / (res * 2)) * fullness - 1; i++) {
+    for (int j = 0; j < (20 / res); j++) {
+      canvas.fillRect(x + (i * res * 2) + (j % 2) * res + 1, y + (j * res), res, res, color);
+    }
+  }
 }
 
 void mainPage() {
@@ -377,9 +448,9 @@ void mainPage() {
   printAt(15, 25, country);
 
   // Region
-  canvas.fillRoundRect(155, 11, 30, 18, 2, color);
+  /*canvas.fillRoundRect(155, 11, 30, 18, 2, color);
   canvas.setTextColor(blankColor);
-  printAt(161, 25, region);
+  printAt(161, 25, region);*/
 
   // Time Lines
   canvas.fillRect(15, 71, 170, 1, color);
@@ -388,6 +459,8 @@ void mainPage() {
   mainTimeDesign();
   dateDesign();
   weatherDesign();
+  batteryDesign();
+  bottomWidget();
 }
 
 void render() {
@@ -584,6 +657,8 @@ void minuteUpdate() {
   if (++minutesSinceFull >= FULL_REFRESH_MINUTES) {
     full = true;
     readSensors();
+  } else {
+    updateBattery();  // quick, so the icon is current every minute
   }
   show(full);  // clock first, so it isn't delayed by the network
 
